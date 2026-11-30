@@ -12,5 +12,10 @@ publish.workspace = true
 [dependencies]
 libc.workspace = true
 
+# Windows has no clock_gettime; host_clock_us uses QueryPerformanceCounter
+# instead so the ttpbridge gets the same monotonic host clock.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_Performance"] }
+
 [lints]
 workspace = true

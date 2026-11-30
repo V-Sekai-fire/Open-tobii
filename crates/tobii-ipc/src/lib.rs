@@ -103,8 +103,14 @@
 //! a HEAD frame, should one come, as a tag it does not know.
 
 use std::io::{self, Read, Write};
+// The daemon-client helpers below are unix-only (the daemon runs on Linux,
+// never Windows); the ttpbridge reaches the crate's portable wire and clock
+// without them. Gating keeps tobii-ipc compiling for *-windows-gnullvm.
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
+#[cfg(unix)]
 use std::path::PathBuf;
+#[cfg(unix)]
 use std::time::Duration;
 
 mod clock;
@@ -227,6 +233,7 @@ pub const PRESENCE_AWAY: u8 = 1;
 pub const PRESENCE_PRESENT: u8 = 2;
 
 /// Where the daemon listens. Per-user under the XDG runtime dir, else /tmp.
+#[cfg(unix)]
 #[must_use]
 pub fn socket_path() -> PathBuf {
     match std::env::var("XDG_RUNTIME_DIR") {
@@ -240,6 +247,7 @@ pub fn socket_path() -> PathBuf {
 /// # Errors
 ///
 /// Returns the socket error if no daemon is listening at [`socket_path`].
+#[cfg(unix)]
 pub fn connect() -> io::Result<UnixStream> {
     UnixStream::connect(socket_path())
 }
@@ -251,6 +259,7 @@ pub fn connect() -> io::Result<UnixStream> {
 ///
 /// Returns the last connect error if the daemon could not be reached within
 /// the retry window (about three seconds).
+#[cfg(unix)]
 pub fn connect_or_spawn() -> io::Result<UnixStream> {
     if let Ok(s) = connect() {
         return Ok(s);
@@ -265,6 +274,7 @@ pub fn connect_or_spawn() -> io::Result<UnixStream> {
     connect()
 }
 
+#[cfg(unix)]
 fn spawn_daemon() {
     use std::process::{Command, Stdio};
     let sibling = std::env::current_exe()
