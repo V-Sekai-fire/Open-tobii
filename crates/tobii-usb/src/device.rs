@@ -83,6 +83,10 @@ pub(crate) fn is_env_flag_set(name: &str) -> bool {
 /// once `UsbManager`'s permission dialog is granted, before starting the
 /// engine (see [`open_tobii_with_fd`]). Unset or unparseable means no such
 /// descriptor: enumerate and open through libusb as usual.
+///
+/// Unix only (Android and the desktop Unixes): Windows has no `std::os::fd`
+/// and rusb no `open_device_with_fd`, and the Windows bridge always enumerates.
+#[cfg(unix)]
 fn android_fd() -> Option<std::os::fd::RawFd> {
     std::env::var("TOBII_ANDROID_FD").ok()?.parse().ok()
 }
@@ -293,6 +297,7 @@ pub fn open_tobii(ctx: &UsbContext) -> Result<rusb::DeviceHandle<UsbContext>> {
 ///
 /// Fails when libusb cannot wrap the descriptor, or claim interface 0 over
 /// it.
+#[cfg(unix)]
 pub unsafe fn open_tobii_with_fd(
     ctx: &UsbContext,
     fd: std::os::fd::RawFd,
@@ -900,12 +905,16 @@ fn gaze_engine_attempt(
     mailbox: &Mailbox,
     opens: &mut Opens,
 ) -> Result<()> {
+    #[cfg(unix)]
     let mut h = match android_fd() {
         // SAFETY: `android_fd()` returns the descriptor Android's UsbManager
         // opened for this very device, valid for the engine's lifetime.
         Some(fd) => unsafe { open_tobii_with_fd(ctx, fd) }?,
         None => open_tobii(ctx)?,
     };
+    // Windows has no fd-passing; always enumerate.
+    #[cfg(not(unix))]
+    let mut h = open_tobii(ctx)?;
     vendor_control_init(&mut h)?;
     // From here the 0x83 stream is running firmware-side (started by request 65
     // inside vendor_control_init). Guarantee the Windows-style stop (request 66)

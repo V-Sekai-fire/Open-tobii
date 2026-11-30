@@ -17,6 +17,7 @@
 /// result it cannot write (`EFAULT`). Every Linux since 2.6 has
 /// `CLOCK_MONOTONIC`, and the result is a local, so it cannot fail here;
 /// were it to, the answer would be 0.
+#[cfg(unix)]
 #[must_use]
 #[allow(clippy::useless_conversion)] // reason: `time_t` and `c_long` are i32 on some targets
 pub fn host_clock_us() -> i64 {
@@ -34,7 +35,35 @@ pub fn host_clock_us() -> i64 {
         .saturating_add(i64::from(now.tv_nsec) / 1_000)
 }
 
-#[cfg(test)]
+/// Windows host clock: `QueryPerformanceCounter`, the `CLOCK_MONOTONIC`
+/// counterpart the DLL itself used. It is monotonic and host-wide (every
+/// process reads the one counter), so timestamps keep their meaning across
+/// processes; its epoch, like the Unix clock's, is undefined.
+#[cfg(windows)]
+#[must_use]
+pub fn host_clock_us() -> i64 {
+    use windows_sys::Win32::System::Performance::{
+        QueryPerformanceCounter, QueryPerformanceFrequency,
+    };
+    let mut freq: i64 = 0;
+    let mut ticks: i64 = 0;
+    // SAFETY: each call writes one i64 through a pointer to a live local; both
+    // succeed on any system that runs Windows.
+    unsafe {
+        QueryPerformanceFrequency(&raw mut freq);
+        QueryPerformanceCounter(&raw mut ticks);
+    }
+    if freq == 0 {
+        return 0;
+    }
+    // Split into whole seconds and the remainder so neither step overflows i64.
+    let secs = ticks / freq;
+    let rem = ticks % freq;
+    secs.saturating_mul(1_000_000)
+        .saturating_add(rem.saturating_mul(1_000_000) / freq)
+}
+
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};

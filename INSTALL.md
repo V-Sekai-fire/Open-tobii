@@ -143,6 +143,38 @@ against the headers so the C declarations and the library cannot drift apart.
 With the reference DLL at hand, `tools/abi/dll_abi.py headers` checks every
 prototype against the DLL's machine code (`tools/abi/README.md`).
 
+### Nix flake
+
+`flake.nix` pins the Rust toolchain and every native dependency, on Linux and
+for the Windows cross build, so neither needs anything installed on the host
+but Nix (with flakes on).
+
+```bash
+nix develop            # Linux dev shell: toolchain + libusb, libudev, openssl,
+                       # the X11/Wayland libs for tobii-calibrate, make,
+                       # cargo-about, desktop-file-utils. Then: make build / check.
+
+nix build             # the Linux daemon (tobiid + tobii-calibrate), built on
+                       # the pure-Rust tract back-end so the build needs no
+                       # network; for the full install use `make install`.
+```
+
+The Windows bridge (`ttpbridge`, `ttpclient`) cross-builds with **llvm-mingw**
+to the `*-pc-windows-gnullvm` targets — the LLVM mingw-w64 path in
+`crates/tobii-bridge/README.md`, with clang/lld/libc++ and no libgcc:
+
+```bash
+nix build .#ttpbridge-x86_64-windows    # → result/bin/{ttpbridge,ttpclient}.exe + libunwind.dll
+nix build .#ttpbridge-aarch64-windows
+
+nix develop .#windows                   # a cross shell with llvm-mingw wired up;
+                                        # run `build-ttpbridge-win [target]`, or the
+                                        # plain `cargo build … --target …-gnullvm` command.
+```
+
+`libunwind.dll` is placed beside each `.exe` (llvm-mingw links it
+dynamically); copy it along when you deploy the bridge.
+
 ## 2b. One-shot install (Makefile)
 
 The fastest path — installs binaries + `libtobii.so` to `/usr/local` (plus
