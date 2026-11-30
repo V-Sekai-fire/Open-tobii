@@ -32,3 +32,7 @@ __pycache__/
 /android/*/build/
 /android/*/*/build/
 /android/**/jniLibs/
+
+# Nix build symlinks
+/result
+/result-*
